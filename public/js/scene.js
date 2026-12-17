@@ -586,11 +586,13 @@ export class GameScene {
 
       const dx = p.x - entry.targetX;
       const dz = p.z - entry.targetZ;
-      entry.speedRatio = Math.min(1, Math.hypot(dx, dz) * 1.4);
+      const movedDist = Math.hypot(dx, dz);
+      entry.speedRatio = movedDist < 0.03 ? 0 : Math.min(1, movedDist * 1.4);
       entry.targetX = p.x;
       entry.targetZ = p.z;
       entry.targetYaw = p.yaw;
       entry.alive = p.alive;
+      entry.eliminated = !!p.eliminated;
       entry.inQuiz = p.inQuiz;
       entry.meshObj.root.visible = p.alive;
       entry.meshObj.updateBadge(p.name, p.team, p.hp, p.inQuiz);
@@ -746,18 +748,30 @@ export class GameScene {
       c.group.position.z = Math.sin(c.angle) * c.dist;
     }
 
-    // 3. Interpolate & animate tanks
-    const lerpAlpha = Math.min(1, dt * 13.0);
+    // 3. Interpolate & animate tanks (crisp halt when stopped!)
+    const posLerp = Math.min(1, dt * 18.0);
+    const yawLerp = Math.min(1, dt * 18.0);
     for (const entry of this.tanks.values()) {
       const root = entry.meshObj.root;
-      root.position.x += (entry.targetX - root.position.x) * lerpAlpha;
-      root.position.z += (entry.targetZ - root.position.z) * lerpAlpha;
+      const dx = entry.targetX - root.position.x;
+      const dz = entry.targetZ - root.position.z;
+      if (Math.hypot(dx, dz) < 0.02) {
+        root.position.x = entry.targetX;
+        root.position.z = entry.targetZ;
+      } else {
+        root.position.x += dx * posLerp;
+        root.position.z += dz * posLerp;
+      }
 
       // Shortest-arc yaw interpolation
       let dyaw = entry.targetYaw - root.rotation.y;
       while (dyaw > Math.PI) dyaw -= Math.PI * 2;
       while (dyaw < -Math.PI) dyaw += Math.PI * 2;
-      root.rotation.y += dyaw * Math.min(1, dt * 15.0);
+      if (Math.abs(dyaw) < 0.004) {
+        root.rotation.y = entry.targetYaw;
+      } else {
+        root.rotation.y += dyaw * yawLerp;
+      }
 
       entry.meshObj.animate(dt, entry.speedRatio, entry.inQuiz);
     }
@@ -803,24 +817,36 @@ export class GameScene {
       ft.sprite.material.opacity = Math.min(1, ft.life / 0.45);
     }
 
-    // 7. Smooth Third-Person Camera behind local player's tank!
-    const localTank = this.localPlayerId ? this.tanks.get(this.localPlayerId) : null;
-    if (localTank) {
-      const pos = localTank.meshObj.root.position;
-      const yaw = localTank.meshObj.root.rotation.y;
+    // 7. Smooth, calm Third-Person Camera behind local player's tank (or alive teammate if eliminated!)
+    let focusTank = this.localPlayerId ? this.tanks.get(this.localPlayerId) : null;
+    if (focusTank && focusTank.eliminated) {
+      const myTeam = focusTank.team;
+      let teammate = null;
+      for (const entry of this.tanks.values()) {
+        if (entry.team === myTeam && entry.alive) {
+          teammate = entry;
+          break;
+        }
+      }
+      if (teammate) focusTank = teammate;
+    }
+
+    if (focusTank) {
+      const pos = focusTank.meshObj.root.position;
+      const yaw = focusTank.meshObj.root.rotation.y;
       const fx = Math.sin(yaw);
       const fz = Math.cos(yaw);
 
-      // Third-person chase offset (ideal for 9:16 vertical screen)
-      const camDist = 11.8;
-      const camHeight = 7.4;
-      const lookAhead = 7.5;
+      // Calm, steady third-person chase offset (easy on the eyes in 9:16 portrait)
+      const camDist = 12.2;
+      const camHeight = 7.8;
+      const lookAhead = 6.5;
 
       const desiredPos = new THREE.Vector3(pos.x - fx * camDist, camHeight, pos.z - fz * camDist);
-      const desiredLook = new THREE.Vector3(pos.x + fx * lookAhead, 1.5, pos.z + fz * lookAhead);
+      const desiredLook = new THREE.Vector3(pos.x + fx * lookAhead, 1.4, pos.z + fz * lookAhead);
 
-      this.camPos.lerp(desiredPos, Math.min(1, dt * 8.5));
-      this.camLook.lerp(desiredLook, Math.min(1, dt * 11.0));
+      this.camPos.lerp(desiredPos, Math.min(1, dt * 6.5));
+      this.camLook.lerp(desiredLook, Math.min(1, dt * 8.0));
     } else {
       // Gentle island showcase orbit while in lobby
       const orbitA = this.time * 0.22;

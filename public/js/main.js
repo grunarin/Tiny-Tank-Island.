@@ -103,7 +103,10 @@ const capAText = $("cap-a-text");
 const capBText = $("cap-b-text");
 const capABar = $("cap-a-bar");
 const capBBar = $("cap-b-bar");
+const aliveTeamA = $("alive-team-a");
+const aliveTeamB = $("alive-team-b");
 const hudTeamPill = $("hud-team-pill");
+const hudLivesPill = $("hud-lives-pill");
 const hudRoomMini = $("hud-room-mini");
 const hudHpText = $("hud-hp-text");
 const hudHpBar = $("hud-hp-bar");
@@ -111,6 +114,8 @@ const hudAmmoPips = $("hud-ammo-pips");
 const hudAmmoText = $("hud-ammo-text");
 const fireAmmoBadge = $("fire-ammo-badge");
 const btnFire = $("btn-fire");
+const controlsDock = $("controls-dock");
+const spectatorBanner = $("spectator-banner");
 const battleBanner = $("battle-banner");
 
 const quizModal = $("quiz-modal");
@@ -124,6 +129,7 @@ const quizFeedback = $("quiz-feedback");
 
 const respawnOverlay = $("respawn-overlay");
 const respawnTimer = $("respawn-timer");
+const respawnLivesLeft = $("respawn-lives-left");
 
 const gameoverModal = $("gameover-modal");
 const winnerTitle = $("winner-title");
@@ -161,6 +167,12 @@ const controls = new InputController(
     if (inGame && myAmmo <= 0) {
       sound.playEmptyClick();
       showBanner("💣 กระสุนหมด! ขับรถไปชนลังกระสุนเพื่อตอบคำศัพท์เติมกระสุน");
+    }
+  },
+  () => {
+    // Immediate zero-latency stop when finger/key is released!
+    if (inGame) {
+      sendWs({ type: "input", move: 0, steer: 0, shoot: false });
     }
   }
 );
@@ -505,6 +517,8 @@ function resetToHome() {
   vocabModal.classList.add("hidden");
   gameoverModal.classList.add("hidden");
   respawnOverlay.classList.add("hidden");
+  spectatorBanner.classList.add("hidden");
+  controlsDock.classList.remove("hidden");
   hudLayer.classList.add("hidden");
   screenLobby.classList.add("hidden");
   screenHome.classList.remove("hidden");
@@ -634,6 +648,8 @@ function startMatchView() {
   vocabModal.classList.add("hidden");
   gameoverModal.classList.add("hidden");
   respawnOverlay.classList.add("hidden");
+  spectatorBanner.classList.add("hidden");
+  controlsDock.classList.remove("hidden");
   screenHome.classList.add("hidden");
   screenLobby.classList.add("hidden");
   hudLayer.classList.remove("hidden");
@@ -674,6 +690,11 @@ function updateHud(state) {
   capABar.style.width = `${capA}%`;
   capBBar.style.width = `${capB}%`;
 
+  if (state.teamRemaining) {
+    aliveTeamA.textContent = String(state.teamRemaining.A);
+    aliveTeamB.textContent = String(state.teamRemaining.B);
+  }
+
   const me = state.players.find((p) => p.id === myPlayerId);
   if (!me) return;
 
@@ -681,6 +702,10 @@ function updateHud(state) {
   const isRed = me.team === "A";
   hudTeamPill.textContent = isRed ? "🔴 ทีม A (แดง)" : "🔵 ทีม B (น้ำเงิน)";
   hudTeamPill.className = `hud-team-pill ${isRed ? "red" : "blue"}`;
+
+  const livesLeft = me.respawnsLeft ?? 0;
+  hudLivesPill.textContent = me.eliminated ? "💀 หมดสิทธิ์เกิด" : `🔄 เกิดใหม่ ${livesLeft}/3`;
+  hudLivesPill.className = `hud-lives-pill${livesLeft <= 1 || me.eliminated ? " low" : ""}`;
 
   // Health bar
   hudHpText.textContent = `${me.hp}%`;
@@ -702,12 +727,24 @@ function updateHud(state) {
     pip.classList.toggle("filled", i < me.ammo);
   });
 
-  // Respawn overlay
-  if (!me.alive) {
+  // Respawn overlay vs Eliminated spectator mode
+  if (me.eliminated) {
+    respawnOverlay.classList.add("hidden");
+    spectatorBanner.classList.remove("hidden");
+    controlsDock.classList.add("hidden");
+  } else if (!me.alive) {
+    spectatorBanner.classList.add("hidden");
+    controlsDock.classList.remove("hidden");
     respawnOverlay.classList.remove("hidden");
     respawnTimer.textContent = Math.max(1, Math.ceil(me.respawnIn));
+    respawnLivesLeft.textContent =
+      livesLeft > 0
+        ? `เหลือสิทธิ์เกิดใหม่อีก ${livesLeft} ครั้ง`
+        : "นี่คือชีวิตสุดท้ายแล้ว! (เหลือ 0 ครั้ง)";
   } else {
     respawnOverlay.classList.add("hidden");
+    spectatorBanner.classList.add("hidden");
+    controlsDock.classList.remove("hidden");
   }
 }
 
@@ -725,7 +762,13 @@ function handleGameEvent(ev) {
   } else if (ev.kind === "ko") {
     const isMe = ev.victimId === myPlayerId;
     sound.playExplosion(isMe);
-    if (ev.killerName) {
+    if (isMe) {
+      controls.forceStop();
+      sendWs({ type: "input", move: 0, steer: 0, shoot: false });
+    }
+    if (ev.eliminated) {
+      showBanner(`💀 ${ev.victimName} หมดสิทธิ์เกิดใหม่แล้ว!`, 2800);
+    } else if (ev.killerName) {
       showBanner(`💥 ${ev.killerName} จัดการ ${ev.victimName}!`, 2400);
     }
   } else if (ev.kind === "crate_pickup" && ev.playerId === myPlayerId) {
@@ -737,6 +780,8 @@ function handleGameEvent(ev) {
 // English Vocabulary Quiz Modal
 // ---------------------------------------------------------------------------
 function openQuizModal(msg) {
+  controls.forceStop();
+  sendWs({ type: "input", move: 0, steer: 0, shoot: false });
   activeQuiz = msg;
   const isHealth = msg.crateType === "health";
   quizBadge.className = `quiz-badge ${isHealth ? "health" : "ammo"}`;
@@ -853,7 +898,11 @@ function showGameOver(msg) {
   const isRedWin = msg.winner === "A";
   winnerTitle.textContent = isRedWin ? "🔴 ทีม A (สีแดง) ชนะ!" : "🔵 ทีม B (สีน้ำเงิน) ชนะ!";
   winnerTitle.className = `winner-title ${isRedWin ? "red" : "blue"}`;
-  winnerSub.textContent = `ยึดป้อมศัตรูได้สำเร็จในเวลา ${msg.duration} วินาที!`;
+  if (msg.winReason === "eliminated") {
+    winnerSub.textContent = `กำจัดรถถังฝ่ายตรงข้ามทั้งหมดจนหมดสิทธิ์เกิดใหม่! (${msg.duration} วินาที)`;
+  } else {
+    winnerSub.textContent = `ยึดป้อมศัตรูได้สำเร็จ 100% ในเวลา ${msg.duration} วินาที!`;
+  }
 
   scoreboardList.innerHTML = "";
   for (const row of msg.scoreboard || []) {

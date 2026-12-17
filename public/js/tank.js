@@ -283,13 +283,18 @@ export function createCuteTank(player) {
         this.barrelGroup.position.z = 0.65;
       }
 
-      // Subtle cute bounce when driving
-      this.wobblePhase += dt * (4.5 + speedRatio * 10.0);
-      this.bodyGroup.position.y = Math.abs(Math.sin(this.wobblePhase)) * (0.03 + speedRatio * 0.08);
-      this.bodyGroup.rotation.z = Math.sin(this.wobblePhase * 0.5) * speedRatio * 0.045;
+      // Subtle cute bounce ONLY when actually moving (zero wobble when stopped!)
+      if (speedRatio > 0.08) {
+        this.wobblePhase += dt * (4.0 + speedRatio * 7.5);
+        this.bodyGroup.position.y = Math.abs(Math.sin(this.wobblePhase)) * (speedRatio * 0.055);
+        this.bodyGroup.rotation.z = Math.sin(this.wobblePhase * 0.5) * speedRatio * 0.025;
+      } else {
+        this.bodyGroup.position.y *= 0.8;
+        this.bodyGroup.rotation.z *= 0.8;
+      }
 
-      // Sway flag
-      this.flag.rotation.y = Math.sin(this.wobblePhase * 1.1) * 0.25;
+      // Gentle flag sway
+      this.flag.rotation.y = Math.sin(performance.now() * 0.004 + this.wobblePhase) * 0.22;
 
       // Roll wheels
       if (speedRatio > 0.05) {
