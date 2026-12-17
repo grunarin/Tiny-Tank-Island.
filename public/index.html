@@ -83,7 +83,7 @@
           </div>
 
           <div class="rules-chip">
-            🎯 ยึดป้อมศัตรู 100% เพื่อชนะ • ❤️ เก็บลังแปลศัพท์ +10% HP / 💣 +5 กระสุน
+            🎯 ชนะเมื่อยึดป้อมศัตรู 100% หรือกำจัดอีกฝ่ายหมดทีม • 🔄 เกิดใหม่ได้ 3 ครั้ง/คัน • 📚 ชนลังแปลศัพท์เติมพลังและกระสุน
           </div>
         </div>
       </section>
@@ -156,18 +156,18 @@
       <!-- SCREEN 3: IN-GAME HUD + PORTRAIT TOUCH CONTROLS               -->
       <!-- ============================================================= -->
       <section id="hud-layer" class="hud-layer hidden">
-        <!-- Top Capture Progress Bars -->
+        <!-- Top Capture Progress Bars + Team Alive Count -->
         <div class="capture-hud">
           <div class="cap-box red-cap">
             <div class="cap-label">
-              <span>🏰 ป้อมน้ำเงิน (แดงยึด)</span>
+              <span>🔴 แดง (<span id="alive-team-a">3</span>/3) ยึดป้อม</span>
               <strong id="cap-b-text">0%</strong>
             </div>
             <div class="cap-track"><div id="cap-b-bar" class="cap-fill red"></div></div>
           </div>
           <div class="cap-box blue-cap">
             <div class="cap-label">
-              <span>🏰 ป้อมแดง (น้ำเงินยึด)</span>
+              <span>🔵 น้ำเงิน (<span id="alive-team-b">3</span>/3) ยึดป้อม</span>
               <strong id="cap-a-text">0%</strong>
             </div>
             <div class="cap-track"><div id="cap-a-bar" class="cap-fill blue"></div></div>
@@ -182,6 +182,7 @@
           <div class="my-status-card">
             <div class="status-row">
               <span id="hud-team-pill" class="hud-team-pill red">ทีมแดง</span>
+              <span id="hud-lives-pill" class="hud-lives-pill">🔄 เกิดใหม่ 3/3</span>
               <span id="hud-room-mini" class="hud-room-mini">#----</span>
             </div>
             <!-- Health Bar -->
@@ -212,8 +213,13 @@
         <!-- Event Banner / Kill Feed -->
         <div id="battle-banner" class="battle-banner hidden"></div>
 
+        <!-- Spectator Banner (when out of 3 respawns) -->
+        <div id="spectator-banner" class="spectator-banner hidden">
+          💔 หมดสิทธิ์เกิดใหม่แล้ว (0/3) • กำลังชมเพื่อนร่วมทีมสู้ต่อ...
+        </div>
+
         <!-- Bottom Portrait Controls (Virtual Joystick + Fire Button) -->
-        <div class="controls-dock">
+        <div id="controls-dock" class="controls-dock">
           <!-- Left: Virtual Joystick -->
           <div id="joystick-base" class="joystick-base" aria-label="ปุ่มบังคับทิศทาง">
             <span class="joy-arrow up">▲</span>
@@ -304,7 +310,8 @@
         <div class="respawn-box">
           <div class="respawn-icon">💫</div>
           <div class="respawn-title">รถถังถูกทำลาย!</div>
-          <div class="respawn-sub">กำลังซ่อมรถถังที่ฐาน... <strong id="respawn-timer">5</strong> วินาที</div>
+          <div class="respawn-sub">กำลังเกิดใหม่ที่ฐานใน <strong id="respawn-timer">5</strong> วินาที</div>
+          <div id="respawn-lives-left" class="respawn-lives-left">เหลือสิทธิ์เกิดใหม่อีก 2 ครั้ง</div>
         </div>
       </div>
 
