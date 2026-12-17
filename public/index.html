@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Tiny Tank Island — เกมรถถังจิ๋ว 3D ชิงป้อมศัพท์อังกฤษ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Kanit:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="page-backdrop">
+    <!-- 9:16 Portrait Game Shell -->
+    <div id="game-shell" class="game-shell">
+      <!-- 3D Three.js Canvas -->
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Red Hit Flash Vignette -->
+      <div id="hit-vignette" class="hit-vignette"></div>
+
+      <!-- Top Floating Utility Buttons (Fullscreen + Sound) -->
+      <div class="top-utility-bar">
+        <button id="btn-sound" class="icon-pill" title="เปิด/ปิดเสียง" aria-label="เปิด/ปิดเสียง">🔊</button>
+        <button id="btn-fullscreen" class="icon-pill" title="ขยายเต็มจอ" aria-label="ขยายเต็มจอ">⛶ เต็มจอ</button>
+      </div>
+
+      <!-- Toast Notification -->
+      <div id="toast" class="toast hidden"></div>
+
+      <!-- ============================================================= -->
+      <!-- SCREEN 1: HOME / ENTRY (Name + Team + Create / Join Room)      -->
+      <!-- ============================================================= -->
+      <section id="screen-home" class="overlay-screen">
+        <div class="hero-card">
+          <div class="brand-badge">🏝️ 3D LOW POLY • 3 vs 3</div>
+          <h1 class="game-title">
+            <span class="title-top">TINY TANK</span>
+            <span class="title-sub">รถถังจิ๋วชิงป้อมกลางเกาะ</span>
+          </h1>
+
+          <div class="form-group">
+            <label for="input-name" class="field-label">ชื่อผู้เล่นของคุณ</label>
+            <input id="input-name" class="text-input" type="text" maxlength="16" placeholder="เช่น น้องมิน, TankHero..." autocomplete="off" />
+          </div>
+
+          <div class="form-group">
+            <span class="field-label">เลือกทีมของคุณ</span>
+            <div class="team-picker">
+              <button id="pick-team-a" class="team-choice team-a selected" type="button">
+                <span class="team-dot red"></span>
+                <div>
+                  <div class="team-choice-title">ทีม A (สีแดง)</div>
+                  <div class="team-choice-sub">ป้อมแดง • 3 คัน</div>
+                </div>
+              </button>
+              <button id="pick-team-b" class="team-choice team-b" type="button">
+                <span class="team-dot blue"></span>
+                <div>
+                  <div class="team-choice-title">ทีม B (สีน้ำเงิน)</div>
+                  <div class="team-choice-sub">ป้อมน้ำเงิน • 3 คัน</div>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <button id="btn-create-room" class="btn-primary btn-create" type="button">
+            ✨ สร้างห้องใหม่
+          </button>
+
+          <div class="divider"><span>หรือ เข้าร่วมห้องเพื่อน</span></div>
+
+          <div class="join-row">
+            <input id="input-room-code" class="text-input code-input" type="text" maxlength="6" placeholder="รหัสห้อง เช่น K7P9" autocomplete="off" />
+            <button id="btn-join-room" class="btn-secondary" type="button">เข้าร่วม 🚀</button>
+          </div>
+
+          <div class="rules-chip">
+            🎯 ยึดป้อมศัตรู 100% เพื่อชนะ • ❤️ เก็บลังแปลศัพท์ +10% HP / 💣 +5 กระสุน
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================= -->
+      <!-- SCREEN 2: ROOM LOBBY (Copy Code, Copy Link, Team Slots)       -->
+      <!-- ============================================================= -->
+      <section id="screen-lobby" class="overlay-screen hidden">
+        <div class="lobby-card">
+          <div class="lobby-header">
+            <span class="lobby-tag">ห้องรบเกาะรถถังจิ๋ว</span>
+            <div class="room-code-display">
+              <span class="code-label">รหัสห้อง</span>
+              <strong id="lobby-room-code">----</strong>
+            </div>
+          </div>
+
+          <div class="share-actions">
+            <button id="btn-copy-code" class="btn-share code" type="button">📋 คัดลอกรหัส</button>
+            <button id="btn-copy-link" class="btn-share link" type="button">🔗 คัดลอกลิงก์</button>
+          </div>
+
+          <div class="lobby-teams">
+            <!-- Team A Red -->
+            <div class="lobby-team-box team-a-box">
+              <div class="lobby-team-head">
+                <span>🔴 ทีม A (แดง)</span>
+                <span id="count-team-a" class="team-count">0/3</span>
+              </div>
+              <ul id="list-team-a" class="slot-list"></ul>
+              <button id="btn-switch-a" class="btn-switch red" type="button">ย้ายมาทีมแดง</button>
+            </div>
+
+            <!-- Team B Blue -->
+            <div class="lobby-team-box team-b-box">
+              <div class="lobby-team-head">
+                <span>🔵 ทีม B (น้ำเงิน)</span>
+                <span id="count-team-b" class="team-count">0/3</span>
+              </div>
+              <ul id="list-team-b" class="slot-list"></ul>
+              <button id="btn-switch-b" class="btn-switch blue" type="button">ย้ายมาทีมน้ำเงิน</button>
+            </div>
+          </div>
+
+          <div class="vocab-bar">
+            <div class="vocab-info">
+              <span class="vocab-icon">📚</span>
+              <div>
+                <div id="lobby-vocab-status" class="vocab-status">คำศัพท์มาตรฐาน (85 คำ)</div>
+                <div class="vocab-hint">ใช้สำหรับตอบคำถามเก็บลังพลัง/กระสุน</div>
+              </div>
+            </div>
+            <button id="btn-open-vocab" class="btn-vocab-edit hidden" type="button">✏️ กำหนดคำศัพท์</button>
+          </div>
+
+          <label id="bot-toggle-row" class="bot-toggle">
+            <input id="chk-fill-bots" type="checkbox" checked />
+            <span>🤖 เติมบอทอัตโนมัติในช่องว่าง (ให้ครบ 3v3)</span>
+          </label>
+
+          <div class="lobby-footer">
+            <button id="btn-start-game" class="btn-primary btn-start" type="button">🔥 เริ่มเกมเลย!</button>
+            <div id="waiting-host-msg" class="waiting-msg hidden">⏳ รอหัวหน้าห้องกดเริ่มเกม...</div>
+            <button id="btn-leave-room" class="btn-ghost" type="button">ออกจากห้อง</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================= -->
+      <!-- SCREEN 3: IN-GAME HUD + PORTRAIT TOUCH CONTROLS               -->
+      <!-- ============================================================= -->
+      <section id="hud-layer" class="hud-layer hidden">
+        <!-- Top Capture Progress Bars -->
+        <div class="capture-hud">
+          <div class="cap-box red-cap">
+            <div class="cap-label">
+              <span>🏰 ป้อมน้ำเงิน (แดงยึด)</span>
+              <strong id="cap-b-text">0%</strong>
+            </div>
+            <div class="cap-track"><div id="cap-b-bar" class="cap-fill red"></div></div>
+          </div>
+          <div class="cap-box blue-cap">
+            <div class="cap-label">
+              <span>🏰 ป้อมแดง (น้ำเงินยึด)</span>
+              <strong id="cap-a-text">0%</strong>
+            </div>
+            <div class="cap-track"><div id="cap-a-bar" class="cap-fill blue"></div></div>
+          </div>
+        </div>
+
+        <!-- Mini-Map Radar & Match Info -->
+        <div class="hud-subrow">
+          <div class="minimap-wrap">
+            <canvas id="minimap-canvas" width="96" height="96"></canvas>
+          </div>
+          <div class="my-status-card">
+            <div class="status-row">
+              <span id="hud-team-pill" class="hud-team-pill red">ทีมแดง</span>
+              <span id="hud-room-mini" class="hud-room-mini">#----</span>
+            </div>
+            <!-- Health Bar -->
+            <div class="hp-wrap">
+              <div class="hp-header">
+                <span>❤️ พลังชีวิต</span>
+                <strong id="hud-hp-text">100%</strong>
+              </div>
+              <div class="hp-track">
+                <div id="hud-hp-bar" class="hp-fill"></div>
+              </div>
+            </div>
+            <!-- Ammo 5 Pips -->
+            <div class="ammo-wrap">
+              <span class="ammo-label">💣 กระสุน</span>
+              <div id="hud-ammo-pips" class="ammo-pips">
+                <span class="pip filled"></span>
+                <span class="pip filled"></span>
+                <span class="pip filled"></span>
+                <span class="pip filled"></span>
+                <span class="pip filled"></span>
+              </div>
+              <strong id="hud-ammo-text">5/5</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Event Banner / Kill Feed -->
+        <div id="battle-banner" class="battle-banner hidden"></div>
+
+        <!-- Bottom Portrait Controls (Virtual Joystick + Fire Button) -->
+        <div class="controls-dock">
+          <!-- Left: Virtual Joystick -->
+          <div id="joystick-base" class="joystick-base" aria-label="ปุ่มบังคับทิศทาง">
+            <span class="joy-arrow up">▲</span>
+            <span class="joy-arrow down">▼</span>
+            <span class="joy-arrow left">◀</span>
+            <span class="joy-arrow right">▶</span>
+            <div id="joystick-knob" class="joystick-knob"></div>
+          </div>
+
+          <!-- Center hint -->
+          <div class="control-tip">
+            <span>ลัง ❤️/💣</span>
+            <span>ชนเพื่อแปลศัพท์!</span>
+          </div>
+
+          <!-- Right: Big Fire Button -->
+          <button id="btn-fire" class="fire-btn" type="button" aria-label="ยิงกระสุน">
+            <span class="fire-icon">💥</span>
+            <span class="fire-label">ยิง!</span>
+            <span id="fire-ammo-badge" class="fire-ammo-badge">5</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ============================================================= -->
+      <!-- OVERLAY: HOST CUSTOM VOCABULARY EDITOR MODAL                  -->
+      <!-- ============================================================= -->
+      <div id="vocab-modal" class="modal-backdrop hidden">
+        <div class="vocab-card">
+          <div class="vocab-modal-head">
+            <h3>📚 กำหนดคำศัพท์ของห้อง</h3>
+            <button id="btn-close-vocab" class="vocab-close-btn" type="button" aria-label="ปิด">✕</button>
+          </div>
+
+          <p class="vocab-guide">
+            พิมพ์ทีละบรรทัดในรูปแบบ <strong>คำศัพท์ = คำแปล</strong> (หรือคัดลอกจาก Excel/Sheets วางได้เลย)<br />
+            <span class="vocab-guide-sub">ระบบจะสุ่มตัวเลือกหลอกให้ครบ 4 ข้ออัตโนมัติ หรือใส่เองได้ด้วย <code>คำศัพท์ = ถูก | ผิด1 | ผิด2 | ผิด3</code></span>
+          </p>
+
+          <textarea
+            id="input-custom-vocab"
+            class="vocab-textarea"
+            rows="7"
+            placeholder="ตัวอย่าง:&#10;Apple = แอปเปิล&#10;Environment = สิ่งแวดล้อม&#10;Journey = การเดินทาง&#10;Friendly = เป็นมิตร"
+          ></textarea>
+
+          <div class="vocab-meta-row">
+            <span id="vocab-parse-count" class="vocab-parse-count">ตรวจพบ 0 คำ</span>
+            <div class="vocab-quick-btns">
+              <button id="btn-vocab-sample" class="mini-pill" type="button">✨ ตัวอย่าง</button>
+              <button id="btn-vocab-clear" class="mini-pill" type="button">🗑️ ล้าง</button>
+            </div>
+          </div>
+
+          <div class="vocab-modal-actions">
+            <button id="btn-vocab-default" class="btn-secondary vocab-btn-default" type="button">ใช้ศัพท์มาตรฐาน</button>
+            <button id="btn-vocab-save" class="btn-primary btn-start vocab-btn-save" type="button">💾 บันทึกคำศัพท์</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================= -->
+      <!-- OVERLAY: ENGLISH VOCABULARY QUIZ MODAL                        -->
+      <!-- ============================================================= -->
+      <div id="quiz-modal" class="modal-backdrop hidden">
+        <div class="quiz-card">
+          <div id="quiz-badge" class="quiz-badge health">❤️ ลังเติมพลังชีวิต (+10% / ผิด -2%)</div>
+          <div class="quiz-timer-track"><div id="quiz-timer-bar" class="quiz-timer-fill"></div></div>
+
+          <div class="quiz-word-box">
+            <div class="quiz-prompt">คำศัพท์นี้แปลว่าอะไร?</div>
+            <div class="quiz-word-row">
+              <span id="quiz-word" class="quiz-word">Island</span>
+              <button id="btn-speak-word" class="speak-btn" type="button" title="ฟังเสียงอ่าน">🔊</button>
+            </div>
+            <div id="quiz-phonetic" class="quiz-phonetic">/ˈaɪ.lənd/</div>
+          </div>
+
+          <div id="quiz-choices" class="quiz-choices"></div>
+          <div id="quiz-feedback" class="quiz-feedback hidden"></div>
+        </div>
+      </div>
+
+      <!-- ============================================================= -->
+      <!-- OVERLAY: RESPAWN COUNTDOWN                                    -->
+      <!-- ============================================================= -->
+      <div id="respawn-overlay" class="respawn-overlay hidden">
+        <div class="respawn-box">
+          <div class="respawn-icon">💫</div>
+          <div class="respawn-title">รถถังถูกทำลาย!</div>
+          <div class="respawn-sub">กำลังซ่อมรถถังที่ฐาน... <strong id="respawn-timer">5</strong> วินาที</div>
+        </div>
+      </div>
+
+      <!-- ============================================================= -->
+      <!-- OVERLAY: VICTORY / GAME OVER                                  -->
+      <!-- ============================================================= -->
+      <div id="gameover-modal" class="modal-backdrop hidden">
+        <div class="gameover-card">
+          <div class="trophy-icon">🏆</div>
+          <h2 id="winner-title" class="winner-title">ทีม A (สีแดง) ชนะ!</h2>
+          <p id="winner-sub" class="winner-sub">ยึดป้อมศัตรูได้สำเร็จ!</p>
+
+          <div class="scoreboard-wrap">
+            <div class="scoreboard-head">
+              <span>ผู้เล่น</span>
+              <span>💥 ยิง</span>
+              <span>📚 ศัพท์ถูก</span>
+            </div>
+            <ul id="scoreboard-list" class="scoreboard-list"></ul>
+          </div>
+
+          <div class="gameover-actions">
+            <button id="btn-play-again" class="btn-primary" type="button">🔄 เล่นอีกรอบ</button>
+            <button id="btn-back-lobby" class="btn-secondary" type="button">🏠 กลับห้องรอ</button>
+          </div>
+          <div id="gameover-wait-msg" class="waiting-msg hidden">⏳ รอหัวหน้าห้องเริ่มรอบใหม่...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
