@@ -225,18 +225,35 @@ export function createCuteTank(player) {
   shadowDisc.position.y = 0.09;
   root.add(shadowDisc);
 
-  // Quiz thinking halo (visible when player is answering vocab quiz)
-  const quizHaloGeo = new THREE.TorusGeometry(1.75, 0.1, 6, 18);
+  // Quiz protection shield (glowing bubble + spinning ring when answering vocab quiz)
+  const quizShieldGroup = new THREE.Group();
+  const quizHaloGeo = new THREE.TorusGeometry(1.9, 0.11, 6, 20);
   quizHaloGeo.rotateX(Math.PI / 2);
   const quizHaloMat = new THREE.MeshBasicMaterial({
-    color: 0xffd43b,
+    color: 0x38d9a9,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.9,
   });
   const quizHalo = new THREE.Mesh(quizHaloGeo, quizHaloMat);
-  quizHalo.position.y = 0.25;
-  quizHalo.visible = false;
-  root.add(quizHalo);
+  quizHalo.position.y = 0.28;
+  quizShieldGroup.add(quizHalo);
+
+  const shieldDomeGeo = new THREE.SphereGeometry(2.15, 14, 12);
+  const shieldDomeMat = new THREE.MeshStandardMaterial({
+    color: 0x66e3ff,
+    emissive: 0x22b8cf,
+    emissiveIntensity: 0.45,
+    transparent: true,
+    opacity: 0.28,
+    roughness: 0.2,
+    depthWrite: false,
+  });
+  const shieldDome = new THREE.Mesh(shieldDomeGeo, shieldDomeMat);
+  shieldDome.position.y = 1.25;
+  quizShieldGroup.add(shieldDome);
+
+  quizShieldGroup.visible = false;
+  root.add(quizShieldGroup);
 
   // Floating Name & HP Badge Sprite
   const badgeTex = makeNameBadgeTexture(player.name, player.team, player.hp ?? 100, false);
@@ -253,7 +270,9 @@ export function createCuteTank(player) {
     barrelGroup,
     flag,
     wheels,
+    quizShieldGroup,
     quizHalo,
+    shieldDome,
     badge,
     lastBadgeKey: `${player.name}|${player.hp ?? 100}|false`,
     recoil: 0,
@@ -313,10 +332,12 @@ export function createCuteTank(player) {
         this.bodyGroup.scale.set(1, 1, 1);
       }
 
-      // Quiz halo
-      this.quizHalo.visible = !!inQuiz;
+      // Quiz protection shield dome + ring
+      this.quizShieldGroup.visible = !!inQuiz;
       if (inQuiz) {
         this.quizHalo.rotation.z += dt * 2.5;
+        const pulse = 1.0 + Math.sin(performance.now() * 0.008) * 0.04;
+        this.shieldDome.scale.setScalar(pulse);
       }
     },
   };

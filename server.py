@@ -35,16 +35,17 @@ if PUBLIC_DIR.exists():
 # ---------------------------------------------------------------------------
 ISLAND_RADIUS = 51.0
 TANK_RADIUS = 1.75
-TANK_SPEED = 13.5
-TANK_REVERSE_SPEED = 8.5
-TANK_TURN_SPEED = 2.65
+TANK_SPEED = 11.5
+TANK_REVERSE_SPEED = 7.5
+TANK_TURN_SPEED = 1.35
 SHELL_SPEED = 37.0
 SHELL_LIFETIME = 1.85
 SHOOT_COOLDOWN = 0.65
 MAX_AMMO = 5
 MAX_HP = 100
+MAX_RESPAWNS = 3
 TEAM_MAX_PLAYERS = 3
-QUIZ_TIMEOUT_SEC = 15.0
+QUIZ_TIMEOUT_SEC = 10.0
 
 MAP_CONFIG = {
     "islandRadius": ISLAND_RADIUS,
@@ -61,9 +62,9 @@ MAP_CONFIG = {
         {"x": 8.5, "z": -8.5, "r": 2.4, "kind": "ruin"},
         {"x": -8.5, "z": 8.5, "r": 2.4, "kind": "ruin"},
         {"x": 8.5, "z": 8.5, "r": 2.4, "kind": "ruin"},
-        # Mid-flank boulders & palm groves
+        # Mid-flank boulders, palm grove & iconic 305 carved stone hill
         {"x": -23.0, "z": 0.0, "r": 3.4, "kind": "rock_palm"},
-        {"x": 23.0, "z": 0.0, "r": 3.4, "kind": "rock_palm"},
+        {"x": 22.5, "z": 0.0, "r": 4.2, "kind": "stone_305"},
         {"x": -19.5, "z": 17.5, "r": 2.8, "kind": "palm_cluster"},
         {"x": 19.5, "z": 17.5, "r": 2.8, "kind": "palm_cluster"},
         {"x": -19.5, "z": -17.5, "r": 2.8, "kind": "palm_cluster"},
@@ -82,15 +83,23 @@ MAP_CONFIG = {
     "cratePads": [
         {"x": 0.0, "z": 0.0},
         {"x": -15.5, "z": 0.0},
-        {"x": 15.5, "z": 0.0},
-        {"x": -31.0, "z": 0.0},
-        {"x": 31.0, "z": 0.0},
+        {"x": 13.5, "z": 0.0},
+        {"x": -32.0, "z": 0.0},
+        {"x": 34.0, "z": 0.0},
         {"x": 0.0, "z": 17.5},
         {"x": 0.0, "z": -17.5},
         {"x": -25.0, "z": 16.0},
         {"x": 25.0, "z": 16.0},
         {"x": -25.0, "z": -16.0},
         {"x": 25.0, "z": -16.0},
+        {"x": -12.0, "z": 14.0},
+        {"x": 12.0, "z": 14.0},
+        {"x": -12.0, "z": -14.0},
+        {"x": 12.0, "z": -14.0},
+        {"x": -35.0, "z": 22.0},
+        {"x": 35.0, "z": 22.0},
+        {"x": -35.0, "z": -22.0},
+        {"x": 35.0, "z": -22.0},
     ],
 }
 
@@ -146,6 +155,8 @@ class Player:
     hp: int = MAX_HP
     ammo: int = MAX_AMMO
     alive: bool = True
+    respawns_left: int = MAX_RESPAWNS
+    eliminated: bool = False
     respawn_at: float = 0.0
     last_shot_at: float = 0.0
     # Input
@@ -154,6 +165,7 @@ class Player:
     in_shoot: bool = False
     # Quiz state
     active_quiz: Optional[dict] = None
+    quiz_shield_until: float = 0.0
     used_words: set = field(default_factory=set)
     # Stats
     kills: int = 0
@@ -175,7 +187,18 @@ class Player:
             "isHost": self.id == host_id,
         }
 
+    def is_quiz_protected(self, now: Optional[float] = None) -> bool:
+        t = time.monotonic() if now is None else now
+        if self.active_quiz is not None:
+            return True
+        if t < self.quiz_shield_until:
+            return True
+        if self.is_bot and self.bot_quiz_finish_at > t:
+            return True
+        return False
+
     def to_state_dict(self) -> dict:
+        now = time.monotonic()
         return {
             "id": self.id,
             "name": self.name,
@@ -188,8 +211,10 @@ class Player:
             "hp": self.hp,
             "ammo": self.ammo,
             "alive": self.alive,
-            "respawnIn": round(max(0.0, self.respawn_at - time.monotonic()), 1) if not self.alive else 0,
-            "inQuiz": self.active_quiz is not None or (self.is_bot and self.bot_quiz_finish_at > time.monotonic()),
+            "respawnsLeft": self.respawns_left,
+            "eliminated": self.eliminated,
+            "respawnIn": round(max(0.0, self.respawn_at - now), 1) if (not self.alive and not self.eliminated) else 0,
+            "inQuiz": self.is_quiz_protected(now),
             "kills": self.kills,
             "quizCorrect": self.quiz_correct,
         }
@@ -245,11 +270,14 @@ class Room:
         self.players: Dict[str, Player] = {}
         self.projectiles: List[Projectile] = []
         self.crates: List[Crate] = []
+        self.ammo_wave_respawn_at: float = 0.0
+        self.last_ammo_positions: List[tuple] = []
         self.capture_A: float = 0.0  # Blue capturing Red's fortress A (0..100)
         self.capture_B: float = 0.0  # Red capturing Blue's fortress B (0..100)
         self.contested_A: bool = False
         self.contested_B: bool = False
         self.winner: Optional[str] = None
+        self.win_reason: str = "capture"
         self.match_started_at: float = 0.0
         self.pending_events: List[dict] = []
         self.loop_task: Optional[asyncio.Task] = None
@@ -327,8 +355,11 @@ class Room:
         player.hp = MAX_HP
         player.ammo = MAX_AMMO
         player.alive = True
+        player.respawns_left = MAX_RESPAWNS
+        player.eliminated = False
         player.respawn_at = 0.0
         player.active_quiz = None
+        player.quiz_shield_until = 0.0
         player.in_move = 0.0
         player.in_steer = 0.0
         player.in_shoot = False
@@ -362,9 +393,12 @@ class Room:
                 p.hp = MAX_HP
                 p.ammo = MAX_AMMO
                 p.alive = True
+                p.respawns_left = MAX_RESPAWNS
+                p.eliminated = False
                 p.respawn_at = 0.0
                 p.last_shot_at = 0.0
                 p.active_quiz = None
+                p.quiz_shield_until = 0.0
                 p.used_words.clear()
                 p.kills = 0
                 p.quiz_correct = 0
@@ -382,28 +416,76 @@ class Room:
         self.contested_A = False
         self.contested_B = False
         self.winner = None
+        self.win_reason = "capture"
         self.status = "playing"
         self.match_started_at = time.monotonic()
 
-        # Spawn 3 Health crates & 3 Ammo crates on distinct pads
+        # Spawn 3 Health crates & initial wave of 3 randomly positioned Ammo crates
         self.crates.clear()
-        pad_indices = list(range(len(MAP_CONFIG["cratePads"])))
-        random.shuffle(pad_indices)
-        crate_types = ["health", "health", "health", "ammo", "ammo", "ammo"]
-        for ctype, pad_idx in zip(crate_types, pad_indices[: len(crate_types)]):
-            pad = MAP_CONFIG["cratePads"][pad_idx]
+        self.ammo_wave_respawn_at = 0.0
+        self.last_ammo_positions = []
+        for _ in range(3):
+            hx, hz = self._pick_random_crate_pos(min_spacing=12.0)
             self.crates.append(
-                Crate(
-                    id=gen_id("c"),
-                    crate_type=ctype,
-                    pad_index=pad_idx,
-                    x=pad["x"],
-                    z=pad["z"],
-                    active=True,
-                )
+                Crate(id=gen_id("c"), crate_type="health", pad_index=-1, x=hx, z=hz, active=True)
             )
+        self._spawn_ammo_wave(announce=False)
 
         self.start_loop()
+
+    def _is_valid_crate_pos(self, x: float, z: float, extra_avoid: List[tuple], min_spacing: float) -> bool:
+        # Keep comfortably inside grassy island & outside fortress capture zones
+        if math.hypot(x, z) > ISLAND_RADIUS - 7.0:
+            return False
+        for fort in MAP_CONFIG["fortresses"].values():
+            if math.hypot(x - fort["x"], z - fort["z"]) < fort["captureRadius"] + 3.5:
+                return False
+        for obs in MAP_CONFIG["obstacles"]:
+            if math.hypot(x - obs["x"], z - obs["z"]) < obs["r"] + 3.2:
+                return False
+        for c in self.crates:
+            if c.active and math.hypot(x - c.x, z - c.z) < min_spacing:
+                return False
+        for ax, az in extra_avoid:
+            if math.hypot(x - ax, z - az) < min_spacing:
+                return False
+        return True
+
+    def _pick_random_crate_pos(self, extra_avoid: Optional[List[tuple]] = None, min_spacing: float = 13.0) -> tuple:
+        avoid = list(extra_avoid or [])
+        for _ in range(120):
+            angle = random.uniform(0.0, math.tau)
+            radius = math.sqrt(random.uniform(0.0, 1.0)) * (ISLAND_RADIUS - 8.5)
+            x = round(math.cos(angle) * radius, 2)
+            z = round(math.sin(angle) * radius, 2)
+            if self._is_valid_crate_pos(x, z, avoid, min_spacing):
+                return (x, z)
+        # Fallback to randomized valid cratePad
+        pads = list(MAP_CONFIG["cratePads"])
+        random.shuffle(pads)
+        for pad in pads:
+            if self._is_valid_crate_pos(pad["x"], pad["z"], avoid, 5.0):
+                return (pad["x"], pad["z"])
+        return (0.0, 0.0)
+
+    def _spawn_ammo_wave(self, announce: bool = True):
+        """Spawn 3 Ammo crates at 3 brand-new randomized positions on the island."""
+        # Remove inactive old ammo crate entries so the list stays clean
+        self.crates = [c for c in self.crates if c.crate_type != "ammo"]
+        chosen_positions: List[tuple] = []
+        # Avoid previous wave spots when possible so positions visibly randomize each wave
+        avoid = list(self.last_ammo_positions)
+        for _ in range(3):
+            ax, az = self._pick_random_crate_pos(extra_avoid=avoid + chosen_positions, min_spacing=14.0)
+            chosen_positions.append((ax, az))
+            self.crates.append(
+                Crate(id=gen_id("c"), crate_type="ammo", pad_index=-1, x=ax, z=az, active=True)
+            )
+            if announce:
+                self.pending_events.append({"kind": "crate_spawn", "type": "ammo", "x": ax, "z": az})
+        self.last_ammo_positions = chosen_positions
+        if announce:
+            self.pending_events.append({"kind": "ammo_wave_spawn", "count": len(chosen_positions)})
 
     def return_to_lobby(self):
         self.stop_loop()
@@ -485,6 +567,10 @@ class Room:
                         "contestedA": self.contested_A,
                         "contestedB": self.contested_B,
                     },
+                    "teamRemaining": {
+                        "A": sum(1 for p in self.players.values() if p.team == "A" and not p.eliminated),
+                        "B": sum(1 for p in self.players.values() if p.team == "B" and not p.eliminated),
+                    },
                     "events": self.pending_events,
                 }
                 await self.broadcast(snapshot)
@@ -512,6 +598,7 @@ class Room:
                         {
                             "type": "game_over",
                             "winner": self.winner,
+                            "winReason": self.win_reason,
                             "duration": round(now - self.match_started_at, 1),
                             "scoreboard": board,
                         }
@@ -524,9 +611,9 @@ class Room:
             return
 
     async def _step(self, dt: float, now: float):
-        # 1. Respawn players & handle quiz timeouts
+        # 1. Respawn players (only if not eliminated) & handle quiz timeouts
         for p in self.players.values():
-            if not p.alive and now >= p.respawn_at:
+            if not p.alive and not p.eliminated and now >= p.respawn_at:
                 sx, sz, syaw = SPAWN_POINTS[p.team][p.slot % len(SPAWN_POINTS[p.team])]
                 p.x = sx
                 p.z = sz
@@ -536,24 +623,31 @@ class Room:
                 p.ammo = MAX_AMMO
                 p.alive = True
                 p.active_quiz = None
+                p.in_move = 0.0
+                p.in_steer = 0.0
                 self.pending_events.append({"kind": "respawn", "playerId": p.id, "x": sx, "z": sz, "team": p.team})
 
             if p.active_quiz and now >= p.active_quiz["expiresAt"]:
                 await self.handle_quiz_answer(p, p.active_quiz["id"], -1, timed_out=True)
 
-        # 2. Respawn crates
-        active_pads = {c.pad_index for c in self.crates if c.active}
+        # 2. Respawn crates:
+        #    - Health crates respawn individually at fresh random island positions after 7.5s
+        #    - Ammo crates respawn all 3 together at 3 NEW random positions every time all 3 are used up!
         for c in self.crates:
-            if not c.active and now >= c.respawn_at:
-                free_pads = [i for i in range(len(MAP_CONFIG["cratePads"])) if i not in active_pads]
-                pad_idx = random.choice(free_pads) if free_pads else c.pad_index
-                pad = MAP_CONFIG["cratePads"][pad_idx]
-                c.pad_index = pad_idx
-                c.x = pad["x"]
-                c.z = pad["z"]
+            if c.crate_type == "health" and not c.active and now >= c.respawn_at:
+                hx, hz = self._pick_random_crate_pos(min_spacing=12.0)
+                c.x = hx
+                c.z = hz
                 c.active = True
-                active_pads.add(pad_idx)
-                self.pending_events.append({"kind": "crate_spawn", "type": c.crate_type, "x": c.x, "z": c.z})
+                self.pending_events.append({"kind": "crate_spawn", "type": "health", "x": c.x, "z": c.z})
+
+        active_ammo_count = sum(1 for c in self.crates if c.crate_type == "ammo" and c.active)
+        if active_ammo_count == 0:
+            if self.ammo_wave_respawn_at <= 0.0:
+                self.ammo_wave_respawn_at = now + 1.2
+            elif now >= self.ammo_wave_respawn_at:
+                self.ammo_wave_respawn_at = 0.0
+                self._spawn_ammo_wave(announce=True)
 
         # 3. Update Bot AI inputs
         for p in self.players.values():
@@ -572,18 +666,24 @@ class Room:
                 p.in_shoot = False
                 continue
 
-            # Steer: -1 = left (yaw +=), +1 = right (yaw -=)
+            # Steer: -1 = left (yaw +=), +1 = right (yaw -=). Snap small values to 0 for instant stop!
             steer = clamp(p.in_steer, -1.0, 1.0)
             move = clamp(p.in_move, -1.0, 1.0)
+            if abs(steer) < 0.05:
+                steer = 0.0
+            if abs(move) < 0.05:
+                move = 0.0
 
-            p.yaw = normalize_angle(p.yaw - steer * TANK_TURN_SPEED * dt)
+            if steer != 0.0:
+                p.yaw = normalize_angle(p.yaw - steer * TANK_TURN_SPEED * dt)
             p.turret_yaw = p.yaw
 
-            speed = TANK_SPEED if move >= 0 else TANK_REVERSE_SPEED
-            fx = math.sin(p.yaw)
-            fz = math.cos(p.yaw)
-            p.x += fx * move * speed * dt
-            p.z += fz * move * speed * dt
+            if move != 0.0:
+                speed = TANK_SPEED if move > 0 else TANK_REVERSE_SPEED
+                fx = math.sin(p.yaw)
+                fz = math.cos(p.yaw)
+                p.x += fx * move * speed * dt
+                p.z += fz * move * speed * dt
 
             # Island shoreline boundary
             dist_center = math.hypot(p.x, p.z)
@@ -684,10 +784,13 @@ class Room:
                     if p.is_bot:
                         if c.crate_type == "health" and p.hp >= 90:
                             continue
-                        if c.crate_type == "ammo" and p.ammo >= 4:
+                        if c.crate_type == "ammo" and p.ammo > 0:
                             continue
                     c.active = False
-                    c.respawn_at = now + 7.5
+                    if c.crate_type == "health":
+                        c.respawn_at = now + 7.5
+                    else:
+                        c.respawn_at = 0.0
                     self.pending_events.append(
                         {"kind": "crate_pickup", "playerId": p.id, "crateType": c.crate_type, "x": c.x, "z": c.z}
                     )
@@ -720,13 +823,23 @@ class Room:
             if hit_obs:
                 continue
 
-            # Hit enemy tank
+            # Hit enemy tank (immune while answering a vocabulary quiz!)
             hit_tank = False
             for target in all_players:
                 if not target.alive or target.team == pr.team:
                     continue
                 if math.hypot(pr.x - target.x, pr.z - target.z) < (TANK_RADIUS + 0.65):
                     hit_tank = True
+                    if target.is_quiz_protected(now):
+                        self.pending_events.append(
+                            {
+                                "kind": "shield_block",
+                                "targetId": target.id,
+                                "x": round(target.x, 2),
+                                "z": round(target.z, 2),
+                            }
+                        )
+                        break
                     dmg = random.randint(5, 10)  # 5% - 10% damage per shot!
                     target.hp = max(0, target.hp - dmg)
                     self.pending_events.append(
@@ -788,13 +901,39 @@ class Room:
 
         if self.capture_B >= 100.0:
             self.winner = "A"
+            self.win_reason = "capture"
         elif self.capture_A >= 100.0:
             self.winner = "B"
+            self.win_reason = "capture"
+        else:
+            # Check total team elimination (all enemy tanks out of 3 respawns)
+            a_remaining = sum(1 for p in all_players if p.team == "A" and not p.eliminated)
+            b_remaining = sum(1 for p in all_players if p.team == "B" and not p.eliminated)
+            if b_remaining == 0 and a_remaining > 0:
+                self.winner = "A"
+                self.win_reason = "eliminated"
+            elif a_remaining == 0 and b_remaining > 0:
+                self.winner = "B"
+                self.win_reason = "eliminated"
+            elif a_remaining == 0 and b_remaining == 0:
+                self.winner = "A" if self.capture_B >= self.capture_A else "B"
+                self.win_reason = "eliminated"
 
     async def _handle_tank_ko(self, victim: Player, killer_id: Optional[str], now: float):
         victim.alive = False
         victim.hp = 0
-        victim.respawn_at = now + 5.0
+        victim.in_move = 0.0
+        victim.in_steer = 0.0
+        victim.in_shoot = False
+
+        if victim.respawns_left > 0:
+            victim.respawns_left -= 1
+            victim.eliminated = False
+            victim.respawn_at = now + 4.5
+        else:
+            victim.eliminated = True
+            victim.respawn_at = 0.0
+
         if victim.active_quiz:
             victim.active_quiz = None
             await self.send_to(victim, {"type": "quiz_cancel"})
@@ -807,6 +946,8 @@ class Room:
                 "victimId": victim.id,
                 "victimName": victim.name,
                 "victimTeam": victim.team,
+                "eliminated": victim.eliminated,
+                "respawnsLeft": victim.respawns_left,
                 "killerId": killer.id if killer else None,
                 "killerName": killer.name if killer else "",
                 "x": round(victim.x, 2),
@@ -850,6 +991,8 @@ class Room:
         if not q or q["id"] != quiz_id:
             return
         player.active_quiz = None
+        # Keep shield active during the 1.25s result feedback display until modal closes
+        player.quiz_shield_until = time.monotonic() + 1.25
         player.quiz_total += 1
         correct = (not timed_out) and (choice_index == q["correctIndex"])
         crate_type = q["crateType"]
@@ -931,11 +1074,11 @@ class Room:
         enemy_team = "B" if bot.team == "A" else "A"
         enemy_fort = MAP_CONFIG["fortresses"][enemy_team]
 
-        # Find nearest enemy tank
+        # Find nearest enemy tank (skip enemies currently protected while answering quiz!)
         nearest_enemy = None
         nearest_enemy_dist = 999.0
         for other in self.players.values():
-            if other.alive and other.team == enemy_team:
+            if other.alive and other.team == enemy_team and not other.is_quiz_protected(now):
                 d = math.hypot(other.x - bot.x, other.z - bot.z)
                 if d < nearest_enemy_dist:
                     nearest_enemy_dist = d

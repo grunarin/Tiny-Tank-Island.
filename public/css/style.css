@@ -1109,6 +1109,27 @@ body {
   border: 2px solid #ffd43b;
 }
 
+.quiz-timer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  margin-bottom: 5px;
+}
+.quiz-timer-text {
+  color: #1971c2;
+  background: #e7f5ff;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12.5px;
+}
+.quiz-timer-text.urgent {
+  color: #ffffff;
+  background: #e03131;
+}
+
 .quiz-timer-track {
   height: 7px;
   border-radius: 999px;
@@ -1211,6 +1232,17 @@ body {
   background: #ffe3e3;
   border-color: #e03131;
   color: #9b1c1c;
+}
+
+.quiz-shield-note {
+  margin-top: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0c8599;
+  background: #e3fafc;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #99e9f2;
 }
 
 .quiz-feedback {

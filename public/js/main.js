@@ -22,7 +22,7 @@ const PREVIEW_MAP_CONFIG = {
     { x: -8.5, z: 8.5, r: 2.4, kind: "ruin" },
     { x: 8.5, z: 8.5, r: 2.4, kind: "ruin" },
     { x: -23.0, z: 0.0, r: 3.4, kind: "rock_palm" },
-    { x: 23.0, z: 0.0, r: 3.4, kind: "rock_palm" },
+    { x: 22.5, z: 0.0, r: 4.2, kind: "stone_305" },
     { x: -19.5, z: 17.5, r: 2.8, kind: "palm_cluster" },
     { x: 19.5, z: 17.5, r: 2.8, kind: "palm_cluster" },
     { x: -19.5, z: -17.5, r: 2.8, kind: "palm_cluster" },
@@ -120,6 +120,7 @@ const battleBanner = $("battle-banner");
 
 const quizModal = $("quiz-modal");
 const quizBadge = $("quiz-badge");
+const quizTimerText = $("quiz-timer-text");
 const quizTimerBar = $("quiz-timer-bar");
 const quizWord = $("quiz-word");
 const quizPhonetic = $("quiz-phonetic");
@@ -773,6 +774,9 @@ function handleGameEvent(ev) {
     }
   } else if (ev.kind === "crate_pickup" && ev.playerId === myPlayerId) {
     sound.playCratePickup();
+  } else if (ev.kind === "ammo_wave_spawn") {
+    sound.playCratePickup();
+    showBanner(`💣 ลังกระสุนถูกใช้หมดแล้ว! สุ่มเกิดใหม่ ${ev.count || 3} ตำแหน่งบนเกาะ!`, 3000);
   }
 }
 
@@ -804,15 +808,22 @@ function openQuizModal(msg) {
     quizChoices.appendChild(btn);
   });
 
-  // Countdown bar
+  // Countdown bar + numeric 10-second timer
   clearInterval(quizTimerInterval);
   const startMs = performance.now();
-  const totalMs = (msg.timeoutSec || 15) * 1000;
+  const totalSec = msg.timeoutSec || 10;
+  const totalMs = totalSec * 1000;
   quizTimerBar.style.width = "100%";
+  quizTimerText.textContent = `${Math.ceil(totalSec)} วินาที`;
+  quizTimerText.classList.remove("urgent");
   quizTimerInterval = setInterval(() => {
-    const left = Math.max(0, 1 - (performance.now() - startMs) / totalMs);
-    quizTimerBar.style.width = `${left * 100}%`;
-    if (left <= 0) clearInterval(quizTimerInterval);
+    const remainingMs = Math.max(0, totalMs - (performance.now() - startMs));
+    const ratio = remainingMs / totalMs;
+    const secs = Math.ceil(remainingMs / 1000);
+    quizTimerBar.style.width = `${ratio * 100}%`;
+    quizTimerText.textContent = `${secs} วินาที`;
+    quizTimerText.classList.toggle("urgent", secs <= 3);
+    if (remainingMs <= 0) clearInterval(quizTimerInterval);
   }, 80);
 
   quizModal.classList.remove("hidden");

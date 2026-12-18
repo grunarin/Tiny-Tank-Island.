@@ -39,6 +39,86 @@ function makeFloatingTextSprite(text, color = "#ffffff", bg = "rgba(18,28,45,0.7
   return sprite;
 }
 
+function makeCarved305Texture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 340;
+  const ctx = canvas.getContext("2d");
+
+  // Warm weathered granite stone base
+  const grad = ctx.createLinearGradient(0, 0, 512, 340);
+  grad.addColorStop(0, "#a7b2ba");
+  grad.addColorStop(0.5, "#929ea7");
+  grad.addColorStop(1, "#7d8992");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 340);
+
+  // Subtle low-poly stone facets
+  ctx.fillStyle = "rgba(255,255,255,0.08)";
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(240, 0);
+  ctx.lineTo(130, 140);
+  ctx.lineTo(0, 90);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(20,30,40,0.1)";
+  ctx.beginPath();
+  ctx.moveTo(512, 340);
+  ctx.lineTo(290, 340);
+  ctx.lineTo(395, 190);
+  ctx.lineTo(512, 230);
+  ctx.closePath();
+  ctx.fill();
+
+  // Chiseled recessed inner border
+  ctx.strokeStyle = "rgba(38, 48, 58, 0.55)";
+  ctx.lineWidth = 10;
+  ctx.strokeRect(24, 24, 464, 292);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(30, 30, 452, 280);
+
+  // Subtle carved stone cracks
+  ctx.strokeStyle = "rgba(35, 44, 52, 0.35)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(64, 28);
+  ctx.lineTo(86, 70);
+  ctx.lineTo(74, 96);
+  ctx.moveTo(438, 312);
+  ctx.lineTo(415, 266);
+  ctx.stroke();
+
+  // Deeply chiseled "305" numerals (outer light bevel + deep dark carved shadow + sunlit gold-stone fill)
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "800 184px 'Fredoka', 'Kanit', sans-serif";
+
+  // Bottom-right highlight rim (makes letters look carved inward!)
+  ctx.fillStyle = "rgba(255, 250, 220, 0.65)";
+  ctx.fillText("305", 261, 179);
+
+  // Top-left deep chisel shadow
+  ctx.fillStyle = "#263038";
+  ctx.fillText("305", 252, 169);
+
+  // Main carved golden-ivory stone engraving
+  ctx.fillStyle = "#ffe89e";
+  ctx.fillText("305", 256, 174);
+
+  // Crisp dark chisel outline
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#313e48";
+  ctx.strokeText("305", 256, 174);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export class GameScene {
   constructor(canvas, minimapCanvas) {
     this.canvas = canvas;
@@ -219,16 +299,6 @@ export class GameScene {
     for (const obs of mapConfig.obstacles) {
       if (obs.kind === "fortress_A" || obs.kind === "fortress_B") continue;
       this._buildObstacle(obs);
-    }
-
-    // 7. Cute Supply Crate Spawn Pad markers
-    const padGeo = new THREE.CylinderGeometry(1.45, 1.6, 0.12, 8);
-    const padMat = flatMat(0xdbe4ef, 0.85);
-    for (const pad of mapConfig.cratePads) {
-      const m = new THREE.Mesh(padGeo, padMat);
-      m.position.set(pad.x, 0.09, pad.z);
-      m.receiveShadow = true;
-      this.scene.add(m);
     }
   }
 
@@ -454,6 +524,106 @@ export class GameScene {
       const palm = this._createPalmTree(1.05);
       palm.position.set(0.3, 0.3, 0.2);
       g.add(palm);
+    } else if (obs.kind === "stone_305") {
+      // Gentle Low-Poly Grassy Hill (เนินเขาเล็กน้อย)
+      const hillBase = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.3, 6.4, 1.05, 11),
+        flatMat(0x46b850, 0.9)
+      );
+      hillBase.position.y = 0.5;
+      hillBase.receiveShadow = true;
+      hillBase.castShadow = true;
+      g.add(hillBase);
+
+      const hillTop = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.9, 4.4, 0.8, 10),
+        flatMat(0x5fd166, 0.88)
+      );
+      hillTop.position.y = 1.35;
+      hillTop.receiveShadow = true;
+      hillTop.castShadow = true;
+      g.add(hillTop);
+
+      // Cute hillside accent stones & bushes
+      const accentStoneMat = flatMat(0x8c969e, 0.92);
+      const bushMat = flatMat(0x2f9e44, 0.86);
+      [
+        [-3.6, 0.95, 1.9, 0.75],
+        [3.5, 0.9, -1.8, 0.7],
+        [2.6, 1.3, 2.5, 0.55],
+      ].forEach(([rx, ry, rz, rr]) => {
+        const s = new THREE.Mesh(new THREE.DodecahedronGeometry(rr, 0), accentStoneMat);
+        s.position.set(rx, ry, rz);
+        s.scale.set(1.2, 0.75, 1.0);
+        s.castShadow = true;
+        g.add(s);
+      });
+      [
+        [-3.9, 0.85, -1.6],
+        [3.8, 0.85, 1.5],
+      ].forEach(([bx, by, bz]) => {
+        const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), bushMat);
+        b.position.set(bx, by, bz);
+        b.scale.set(1.2, 0.75, 1.1);
+        g.add(b);
+      });
+
+      // Carved Stone Monolith (ก้อนศิลาแกะเป็นเลข 305)
+      const monolith = new THREE.Group();
+      monolith.position.y = 1.65;
+      monolith.rotation.y = -0.22; // Gently angled toward center battle road
+
+      const stoneMat = flatMat(0x919ca5, 0.9);
+      const darkStoneMat = flatMat(0x7c8790, 0.92);
+
+      // Stone plinth under the monolith
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.75, 0.65, 7), darkStoneMat);
+      plinth.position.y = 0.3;
+      plinth.castShadow = true;
+      plinth.receiveShadow = true;
+      monolith.add(plinth);
+
+      // Main carved boulder slab with "305" engraved on BOTH front (+Z) and back (-Z) faces
+      const carvedTex = makeCarved305Texture();
+      const carvedFaceMat = new THREE.MeshStandardMaterial({
+        map: carvedTex,
+        roughness: 0.86,
+        metalness: 0.04,
+      });
+      const slabMaterials = [
+        stoneMat,      // +X
+        stoneMat,      // -X
+        stoneMat,      // +Y
+        darkStoneMat,  // -Y
+        carvedFaceMat, // +Z (facing Team A Red)
+        carvedFaceMat, // -Z (facing Team B Blue)
+      ];
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(3.85, 2.85, 1.55), slabMaterials);
+      slab.position.y = 1.98;
+      slab.castShadow = true;
+      slab.receiveShadow = true;
+      monolith.add(slab);
+
+      // Natural Low-Poly rocky shoulders & rough boulder crown
+      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 0), stoneMat);
+      crown.position.set(0, 3.52, 0);
+      crown.scale.set(1.48, 0.48, 0.68);
+      crown.castShadow = true;
+      monolith.add(crown);
+
+      const leftShoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), darkStoneMat);
+      leftShoulder.position.set(-2.05, 1.25, 0.05);
+      leftShoulder.scale.set(0.75, 1.2, 0.95);
+      leftShoulder.castShadow = true;
+      monolith.add(leftShoulder);
+
+      const rightShoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.88, 0), darkStoneMat);
+      rightShoulder.position.set(2.05, 1.15, -0.05);
+      rightShoulder.scale.set(0.72, 1.1, 0.92);
+      rightShoulder.castShadow = true;
+      monolith.add(rightShoulder);
+
+      g.add(monolith);
     } else if (obs.kind === "barricade") {
       const woodMat = flatMat(0xd08c4f, 0.86);
       const strapMat = flatMat(0x5c677d, 0.6);
@@ -688,6 +858,9 @@ export class GameScene {
       if (ev.targetId === this.localPlayerId) {
         this.addShake(0.62);
       }
+    } else if (ev.kind === "shield_block") {
+      this.spawnParticles(ev.x, 1.8, ev.z, 0x66e3ff, 8, 5.5);
+      this.spawnFloatingText(ev.x, 3.8, ev.z, "🛡️ ป้องกัน!", "#74f0ff");
     } else if (ev.kind === "boom") {
       this.spawnParticles(ev.x, 1.4, ev.z, 0xffd43b, 7, 5.5);
     } else if (ev.kind === "ko") {
@@ -697,6 +870,9 @@ export class GameScene {
       if (ev.victimId === this.localPlayerId) {
         this.addShake(1.0);
       }
+    } else if (ev.kind === "crate_spawn") {
+      const col = ev.type === "ammo" ? 0xffd43b : 0x38d9a9;
+      this.spawnParticles(ev.x, 1.6, ev.z, col, 12, 7.0);
     } else if (ev.kind === "crate_pickup") {
       const col = ev.crateType === "health" ? 0x38d9a9 : 0xffd43b;
       this.spawnParticles(ev.x, 1.4, ev.z, col, 10, 6.0);
@@ -911,10 +1087,17 @@ export class GameScene {
     ctx.arc(toX(fB.x), toY(fB.z), 6.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Crates
+    // Crates (clear distinct circles: Gold for Ammo, Mint for Health)
     for (const c of this.lastState.crates) {
+      const cx = toX(c.x);
+      const cy = toY(c.z);
       ctx.fillStyle = c.type === "health" ? "#38d9a9" : "#ffd43b";
-      ctx.fillRect(toX(c.x) - 2.5, toY(c.z) - 2.5, 5, 5);
+      ctx.beginPath();
+      ctx.arc(cx, cy, c.type === "ammo" ? 3.5 : 3.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = c.type === "ammo" ? "#7c4d00" : "#0b5e46";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
     }
 
     // Tanks
