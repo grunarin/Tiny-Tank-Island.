@@ -408,14 +408,14 @@ chkFillBots.addEventListener("change", () => {
 // Host Custom Vocabulary Editor
 // ---------------------------------------------------------------------------
 const SAMPLE_CUSTOM_VOCAB = [
-  "Environment = สิ่งแวดล้อม",
-  "Pollution = มลพิษ",
-  "Recycle = นำกลับมาใช้ใหม่",
-  "Conserve = อนุรักษ์",
-  "Ecosystem = ระบบนิเวศ",
-  "Climate = สภาพภูมิอากาศ",
-  "Energy = พลังงาน",
-  "Wildlife = สัตว์ป่า",
+  "Summer = ฤดูร้อน",
+  "Climate = ภูมิอากาศ",
+  "Raincoat = เสื้อกันฝน",
+  "Cloudy = มีเมฆมาก",
+  "Wednesday = วันพุธ",
+  "December = เดือนธันวาคม",
+  "Yesterday = เมื่อวานนี้",
+  "Usually = โดยปกติ",
 ].join("\n");
 
 function countValidVocabLines(text) {
@@ -616,7 +616,7 @@ function renderLobby(msg) {
   if (msg.vocabMode === "custom") {
     lobbyVocabStatus.textContent = `คำศัพท์ที่กำหนดเอง (${msg.vocabCount} คำ)`;
   } else {
-    lobbyVocabStatus.textContent = `คำศัพท์มาตรฐาน (${msg.vocabCount || 85} คำ)`;
+    lobbyVocabStatus.textContent = `คำศัพท์มาตรฐาน (${msg.vocabCount || 117} คำ)`;
   }
 
   const teamA = msg.players.filter((p) => p.team === "A");
