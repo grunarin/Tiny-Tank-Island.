@@ -39,84 +39,204 @@ function makeFloatingTextSprite(text, color = "#ffffff", bg = "rgba(18,28,45,0.7
   return sprite;
 }
 
-function makeCarved305Texture() {
+function makeCrackedStoneTexture() {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
-  canvas.height = 340;
+  canvas.height = 512;
   const ctx = canvas.getContext("2d");
 
-  // Warm weathered granite stone base
-  const grad = ctx.createLinearGradient(0, 0, 512, 340);
-  grad.addColorStop(0, "#a7b2ba");
-  grad.addColorStop(0.5, "#929ea7");
-  grad.addColorStop(1, "#7d8992");
+  // Warm weathered concrete/stone grey matching Hill 350 sculpture
+  const grad = ctx.createLinearGradient(0, 0, 512, 512);
+  grad.addColorStop(0, "#b4babf");
+  grad.addColorStop(0.5, "#9ea5ab");
+  grad.addColorStop(1, "#878f96");
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 340);
+  ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle low-poly stone facets
-  ctx.fillStyle = "rgba(255,255,255,0.08)";
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(240, 0);
-  ctx.lineTo(130, 140);
-  ctx.lineTo(0, 90);
-  ctx.closePath();
-  ctx.fill();
+  // Subtle mottled stone patches
+  for (let i = 0; i < 45; i++) {
+    ctx.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.06)" : "rgba(30,38,46,0.06)";
+    ctx.beginPath();
+    ctx.arc(
+      (i * 97) % 512,
+      (i * 151) % 512,
+      20 + (i % 5) * 14,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  }
 
-  ctx.fillStyle = "rgba(20,30,40,0.1)";
-  ctx.beginPath();
-  ctx.moveTo(512, 340);
-  ctx.lineTo(290, 340);
-  ctx.lineTo(395, 190);
-  ctx.lineTo(512, 230);
-  ctx.closePath();
-  ctx.fill();
-
-  // Chiseled recessed inner border
-  ctx.strokeStyle = "rgba(38, 48, 58, 0.55)";
-  ctx.lineWidth = 10;
-  ctx.strokeRect(24, 24, 464, 292);
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
-  ctx.lineWidth = 4;
-  ctx.strokeRect(30, 30, 452, 280);
-
-  // Subtle carved stone cracks
-  ctx.strokeStyle = "rgba(35, 44, 52, 0.35)";
+  // Iconic branching weathered stone cracks like the real Hill 350 sculpture
+  ctx.strokeStyle = "rgba(42, 48, 54, 0.58)";
   ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(64, 28);
-  ctx.lineTo(86, 70);
-  ctx.lineTo(74, 96);
-  ctx.moveTo(438, 312);
-  ctx.lineTo(415, 266);
-  ctx.stroke();
-
-  // Deeply chiseled "305" numerals (outer light bevel + deep dark carved shadow + sunlit gold-stone fill)
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = "800 184px 'Fredoka', 'Kanit', sans-serif";
-
-  // Bottom-right highlight rim (makes letters look carved inward!)
-  ctx.fillStyle = "rgba(255, 250, 220, 0.65)";
-  ctx.fillText("305", 261, 179);
-
-  // Top-left deep chisel shadow
-  ctx.fillStyle = "#263038";
-  ctx.fillText("305", 252, 169);
-
-  // Main carved golden-ivory stone engraving
-  ctx.fillStyle = "#ffe89e";
-  ctx.fillText("305", 256, 174);
-
-  // Crisp dark chisel outline
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = "#313e48";
-  ctx.strokeText("305", 256, 174);
+  const cracks = [
+    [[40, 20], [110, 95], [175, 130], [240, 210]],
+    [[110, 95], [85, 165], [130, 235]],
+    [[340, 15], [310, 105], [365, 195], [320, 290], [390, 380]],
+    [[365, 195], [445, 240], [485, 310]],
+    [[55, 320], [140, 355], [215, 425], [185, 495]],
+    [[240, 210], [275, 310], [245, 410]],
+  ];
+  for (const pts of cracks) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    ctx.stroke();
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(0.32, 0.32);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+function makeSmoothPolyShape(points) {
+  // Build a smooth chunky rounded contour from control points using quadratic curves
+  const shape = new THREE.Shape();
+  const n = points.length;
+  for (let i = 0; i < n; i++) {
+    const p0 = points[i];
+    const p1 = points[(i + 1) % n];
+    const mx = (p0[0] + p1[0]) * 0.5;
+    const my = (p0[1] + p1[1]) * 0.5;
+    if (i === 0) {
+      const prev = points[n - 1];
+      shape.moveTo((prev[0] + p0[0]) * 0.5, (prev[1] + p0[1]) * 0.5);
+    }
+    shape.quadraticCurveTo(p0[0], p0[1], mx, my);
+  }
+  shape.closePath();
+  return shape;
+}
+
+function createRoundedRectPath(x, y, w, h, r, isHole = false) {
+  const path = isHole ? new THREE.Path() : new THREE.Shape();
+  const rr = Math.min(r, w * 0.5, h * 0.5);
+  path.moveTo(x + rr, y);
+  path.lineTo(x + w - rr, y);
+  path.quadraticCurveTo(x + w, y, x + w, y + rr);
+  path.lineTo(x + w, y + h - rr);
+  path.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  path.lineTo(x + rr, y + h);
+  path.quadraticCurveTo(x, y + h, x, y + h - rr);
+  path.lineTo(x, y + rr);
+  path.quadraticCurveTo(x, y, x + rr, y);
+  path.closePath();
+  return path;
+}
+
+function createSculpted350Digits() {
+  const group = new THREE.Group();
+  const stoneTex = makeCrackedStoneTexture();
+  const stoneMat = new THREE.MeshStandardMaterial({
+    map: stoneTex,
+    color: 0xd7dce0,
+    roughness: 0.88,
+    metalness: 0.04,
+    flatShading: true,
+  });
+
+  const extrudeCfg = {
+    depth: 1.12,
+    bevelEnabled: true,
+    bevelThickness: 0.14,
+    bevelSize: 0.11,
+    bevelSegments: 2,
+    curveSegments: 10,
+  };
+
+  // --- Digit "3" (left) ---
+  const shape3 = makeSmoothPolyShape([
+    [-0.98, 2.38],
+    [-0.92, 2.92],
+    [-0.45, 3.26],
+    [0.45, 3.26],
+    [0.94, 2.94],
+    [1.06, 2.42],
+    [1.02, 2.0],
+    [0.68, 1.66],
+    [1.08, 1.24],
+    [1.08, 0.68],
+    [0.86, 0.2],
+    [0.36, 0.0],
+    [-0.5, 0.0],
+    [-0.95, 0.3],
+    [-1.04, 0.86],
+    [-0.38, 0.9],
+    [-0.26, 0.68],
+    [0.24, 0.68],
+    [0.38, 0.88],
+    [0.38, 1.18],
+    [0.18, 1.35],
+    [-0.36, 1.35],
+    [-0.36, 1.94],
+    [0.18, 1.94],
+    [0.35, 2.12],
+    [0.35, 2.4],
+    [0.18, 2.57],
+    [-0.28, 2.57],
+    [-0.38, 2.38],
+  ]);
+  const geo3 = new THREE.ExtrudeGeometry(shape3, extrudeCfg);
+  geo3.translate(0, 0, -extrudeCfg.depth * 0.5);
+  const mesh3 = new THREE.Mesh(geo3, stoneMat);
+  mesh3.position.set(-2.35, 0, 0);
+  mesh3.castShadow = true;
+  mesh3.receiveShadow = true;
+  group.add(mesh3);
+
+  // --- Digit "5" (center) ---
+  const shape5 = makeSmoothPolyShape([
+    [0.94, 3.22],
+    [-0.9, 3.22],
+    [-0.98, 1.54],
+    [-0.24, 1.54],
+    [0.24, 1.54],
+    [0.38, 1.36],
+    [0.38, 0.86],
+    [0.22, 0.67],
+    [-0.3, 0.67],
+    [-0.42, 0.94],
+    [-1.02, 0.94],
+    [-1.0, 0.44],
+    [-0.56, 0.04],
+    [0.44, 0.0],
+    [0.92, 0.3],
+    [1.06, 0.84],
+    [1.06, 1.5],
+    [0.86, 2.0],
+    [0.4, 2.22],
+    [-0.26, 2.22],
+    [-0.26, 2.54],
+    [0.94, 2.54],
+  ]);
+  const geo5 = new THREE.ExtrudeGeometry(shape5, extrudeCfg);
+  geo5.translate(0, 0, -extrudeCfg.depth * 0.5);
+  const mesh5 = new THREE.Mesh(geo5, stoneMat);
+  mesh5.position.set(0.0, 0, 0);
+  mesh5.castShadow = true;
+  mesh5.receiveShadow = true;
+  group.add(mesh5);
+
+  // --- Digit "0" (right, with real hollow center opening!) ---
+  const shape0 = createRoundedRectPath(-1.08, 0.0, 2.16, 3.28, 0.86, false);
+  const hole0 = createRoundedRectPath(-0.44, 0.66, 0.88, 1.96, 0.38, true);
+  shape0.holes.push(hole0);
+  const geo0 = new THREE.ExtrudeGeometry(shape0, extrudeCfg);
+  geo0.translate(0, 0, -extrudeCfg.depth * 0.5);
+  const mesh0 = new THREE.Mesh(geo0, stoneMat);
+  mesh0.position.set(2.38, 0, 0);
+  mesh0.castShadow = true;
+  mesh0.receiveShadow = true;
+  group.add(mesh0);
+
+  return group;
 }
 
 export class GameScene {
@@ -524,106 +644,75 @@ export class GameScene {
       const palm = this._createPalmTree(1.05);
       palm.position.set(0.3, 0.3, 0.2);
       g.add(palm);
-    } else if (obs.kind === "stone_305") {
-      // Gentle Low-Poly Grassy Hill (เนินเขาเล็กน้อย)
+    } else if (obs.kind === "stone_350") {
+      // Gentle Low-Poly Grassy Hill (เนิน 350)
       const hillBase = new THREE.Mesh(
-        new THREE.CylinderGeometry(4.3, 6.4, 1.05, 11),
+        new THREE.CylinderGeometry(5.1, 7.2, 1.0, 12),
         flatMat(0x46b850, 0.9)
       );
-      hillBase.position.y = 0.5;
+      hillBase.position.y = 0.48;
       hillBase.receiveShadow = true;
       hillBase.castShadow = true;
       g.add(hillBase);
 
       const hillTop = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.9, 4.4, 0.8, 10),
+        new THREE.CylinderGeometry(3.8, 5.2, 0.72, 12),
         flatMat(0x5fd166, 0.88)
       );
-      hillTop.position.y = 1.35;
+      hillTop.position.y = 1.28;
       hillTop.receiveShadow = true;
       hillTop.castShadow = true;
       g.add(hillTop);
 
-      // Cute hillside accent stones & bushes
-      const accentStoneMat = flatMat(0x8c969e, 0.92);
-      const bushMat = flatMat(0x2f9e44, 0.86);
+      // Iconic Hill 350 Sculpture Assembly (slightly angled toward central battle lane)
+      const sculptureGroup = new THREE.Group();
+      sculptureGroup.position.y = 1.62;
+      sculptureGroup.rotation.y = -0.22;
+
+      // Low flat concrete/stone base slab under the giant 350 numbers
+      const baseSlab = new THREE.Mesh(
+        new THREE.BoxGeometry(7.9, 0.34, 2.35),
+        flatMat(0xc8ced3, 0.92)
+      );
+      baseSlab.position.y = 0.16;
+      baseSlab.castShadow = true;
+      baseSlab.receiveShadow = true;
+      sculptureGroup.add(baseSlab);
+
+      // Giant 3D sculpted stone digits "3", "5", "0" (with real hollow hole in 0!)
+      const digits350 = createSculpted350Digits();
+      digits350.position.y = 0.34;
+      digits350.scale.setScalar(0.95);
+      sculptureGroup.add(digits350);
+
+      // Warm reddish-brown natural rocks tucked around the base (matching the reference photo!)
+      const brownRockMat = flatMat(0xa4643b, 0.92);
+      const tanRockMat = flatMat(0xc28554, 0.9);
       [
-        [-3.6, 0.95, 1.9, 0.75],
-        [3.5, 0.9, -1.8, 0.7],
-        [2.6, 1.3, 2.5, 0.55],
-      ].forEach(([rx, ry, rz, rr]) => {
-        const s = new THREE.Mesh(new THREE.DodecahedronGeometry(rr, 0), accentStoneMat);
-        s.position.set(rx, ry, rz);
-        s.scale.set(1.2, 0.75, 1.0);
-        s.castShadow = true;
-        g.add(s);
-      });
-      [
-        [-3.9, 0.85, -1.6],
-        [3.8, 0.85, 1.5],
-      ].forEach(([bx, by, bz]) => {
-        const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), bushMat);
-        b.position.set(bx, by, bz);
-        b.scale.set(1.2, 0.75, 1.1);
-        g.add(b);
+        [-4.25, 0.35, 0.65, 0.78, brownRockMat],
+        [-3.95, 0.25, 1.45, 0.48, tanRockMat],
+        [4.2, 0.32, 0.55, 0.72, brownRockMat],
+        [3.85, 0.22, -1.1, 0.58, tanRockMat],
+      ].forEach(([rx, ry, rz, rr, mat]) => {
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rr, 0), mat);
+        rock.position.set(rx, ry, rz);
+        rock.scale.set(1.25, 0.72, 1.05);
+        rock.castShadow = true;
+        sculptureGroup.add(rock);
       });
 
-      // Carved Stone Monolith (ก้อนศิลาแกะเป็นเลข 305)
-      const monolith = new THREE.Group();
-      monolith.position.y = 1.65;
-      monolith.rotation.y = -0.22; // Gently angled toward center battle road
+      // Tropical palm/banana tree on the left edge & low green bush on the right (like the photo!)
+      const sidePalm = this._createPalmTree(0.82);
+      sidePalm.position.set(-4.55, -0.35, -0.7);
+      sculptureGroup.add(sidePalm);
 
-      const stoneMat = flatMat(0x919ca5, 0.9);
-      const darkStoneMat = flatMat(0x7c8790, 0.92);
+      const sideBush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.82, 0), flatMat(0x2f9e44, 0.86));
+      sideBush.position.set(4.55, 0.3, -0.35);
+      sideBush.scale.set(1.1, 0.95, 1.0);
+      sideBush.castShadow = true;
+      sculptureGroup.add(sideBush);
 
-      // Stone plinth under the monolith
-      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.75, 0.65, 7), darkStoneMat);
-      plinth.position.y = 0.3;
-      plinth.castShadow = true;
-      plinth.receiveShadow = true;
-      monolith.add(plinth);
-
-      // Main carved boulder slab with "305" engraved on BOTH front (+Z) and back (-Z) faces
-      const carvedTex = makeCarved305Texture();
-      const carvedFaceMat = new THREE.MeshStandardMaterial({
-        map: carvedTex,
-        roughness: 0.86,
-        metalness: 0.04,
-      });
-      const slabMaterials = [
-        stoneMat,      // +X
-        stoneMat,      // -X
-        stoneMat,      // +Y
-        darkStoneMat,  // -Y
-        carvedFaceMat, // +Z (facing Team A Red)
-        carvedFaceMat, // -Z (facing Team B Blue)
-      ];
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(3.85, 2.85, 1.55), slabMaterials);
-      slab.position.y = 1.98;
-      slab.castShadow = true;
-      slab.receiveShadow = true;
-      monolith.add(slab);
-
-      // Natural Low-Poly rocky shoulders & rough boulder crown
-      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 0), stoneMat);
-      crown.position.set(0, 3.52, 0);
-      crown.scale.set(1.48, 0.48, 0.68);
-      crown.castShadow = true;
-      monolith.add(crown);
-
-      const leftShoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), darkStoneMat);
-      leftShoulder.position.set(-2.05, 1.25, 0.05);
-      leftShoulder.scale.set(0.75, 1.2, 0.95);
-      leftShoulder.castShadow = true;
-      monolith.add(leftShoulder);
-
-      const rightShoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.88, 0), darkStoneMat);
-      rightShoulder.position.set(2.05, 1.15, -0.05);
-      rightShoulder.scale.set(0.72, 1.1, 0.92);
-      rightShoulder.castShadow = true;
-      monolith.add(rightShoulder);
-
-      g.add(monolith);
+      g.add(sculptureGroup);
     } else if (obs.kind === "barricade") {
       const woodMat = flatMat(0xd08c4f, 0.86);
       const strapMat = flatMat(0x5c677d, 0.6);

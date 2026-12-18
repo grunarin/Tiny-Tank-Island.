@@ -22,7 +22,7 @@ const PREVIEW_MAP_CONFIG = {
     { x: -8.5, z: 8.5, r: 2.4, kind: "ruin" },
     { x: 8.5, z: 8.5, r: 2.4, kind: "ruin" },
     { x: -23.0, z: 0.0, r: 3.4, kind: "rock_palm" },
-    { x: 22.5, z: 0.0, r: 4.2, kind: "stone_305" },
+    { x: 22.5, z: 0.0, r: 4.8, kind: "stone_350" },
     { x: -19.5, z: 17.5, r: 2.8, kind: "palm_cluster" },
     { x: 19.5, z: 17.5, r: 2.8, kind: "palm_cluster" },
     { x: -19.5, z: -17.5, r: 2.8, kind: "palm_cluster" },
